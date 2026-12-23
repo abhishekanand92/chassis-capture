@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ASN &amp; Packing List QR Tool</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; background: #f4f5f7; color: #222; }
+  header { background: #2e7d32; color: #fff; padding: 14px 20px; }
+  header h1 { margin: 0; font-size: 20px; }
+  main { max-width: 760px; margin: 20px auto; padding: 0 16px; }
+  .step { background: #fff; border-radius: 10px; padding: 18px; margin-bottom: 16px; box-shadow: 0 1px 3px rgba(0,0,0,.1); }
+  .step h2 { margin: 0 0 12px; font-size: 17px; }
+  .lbl { display: block; font-weight: 600; margin: 14px 0 6px; font-size: 14px; }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
+  .row label { display: flex; flex-direction: column; font-size: 13px; font-weight: 600; gap: 4px; }
+  .txt { padding: 8px 10px; border: 1px solid #bbb; border-radius: 6px; font-size: 14px; }
+  button { background: #2e7d32; color: #fff; border: 0; border-radius: 6px; padding: 10px 18px; font-size: 15px; cursor: pointer; margin-top: 14px; }
+  button:disabled { background: #9e9e9e; cursor: not-allowed; }
+  button.secondary { background: #fff; color: #2e7d32; border: 1px solid #2e7d32; }
+  .status { font-size: 13px; color: #555; margin-top: 8px; min-height: 18px; }
+  .status.err { color: #c62828; }
+  .muted { color: #777; font-size: 13px; }
+
+  /* multi-select dropdown */
+  .ms { position: relative; }
+  .ms-control { border: 1px solid #bbb; border-radius: 6px; min-height: 44px; padding: 6px 34px 6px 6px; background: #fff; cursor: pointer; position: relative; }
+  .ms-control.disabled { opacity: .6; cursor: not-allowed; }
+  .chips-wrap { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .placeholder { color: #888; padding: 4px; font-size: 14px; }
+  .caret { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); color: #555; }
+  .chip { background: #e3f2fd; border: 1px solid #90caf9; border-radius: 4px; padding: 3px 6px; font-size: 13px; display: inline-flex; align-items: center; gap: 4px; font-family: monospace; }
+  .chip button { background: none; color: #1565c0; border: 0; margin: 0; padding: 0 2px; font-size: 15px; line-height: 1; cursor: pointer; }
+  .ms-panel { position: absolute; left: 0; right: 0; top: 100%; margin-top: 4px; background: #fff; border: 1px solid #bbb; border-radius: 6px; box-shadow: 0 6px 16px rgba(0,0,0,.15); z-index: 10; }
+  .search { width: 100%; border: 0; border-bottom: 1px solid #ddd; padding: 10px 12px; font-size: 14px; outline: none; border-radius: 6px 6px 0 0; }
+  .ms-opt { display: flex; align-items: center; gap: 10px; padding: 9px 12px; font-family: monospace; font-size: 14px; cursor: pointer; }
+  .ms-opt:hover { background: #f1f8e9; }
+  .ms-all { font-family: system-ui, sans-serif; font-weight: 600; border-bottom: 1px solid #eee; justify-content: space-between; }
+  .ms-list { max-height: 260px; overflow-y: auto; }
+
+  /* output */
+  .output { padding: 12px; max-width: 1400px; margin: 0 auto; }
+  .toolbar { display: flex; gap: 10px; align-items: center; margin-bottom: 8px; flex-wrap: wrap; }
+  .toolbar button { margin: 0; }
+  /* each card is one label: 3 in wide x 1 in high (Citizen CLS631 II) */
+  .grid { display: block; }
+  .pair { display: flex; width: 6in; height: 1in; margin-bottom: 10px; }
+  .card { width: 3in; height: 1in; background: #fff; border: 1px dashed #bbb; padding: 0.04in; display: flex; gap: 0.05in; align-items: center; overflow: hidden; color: #000; }
+  .qr { flex: 0 0 auto; width: 0.7in; height: 0.7in; }
+  .qr img, .qr canvas { display: block; width: 100% !important; height: 100% !important; }
+  dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 0 0.04in; font-size: 6.5pt; line-height: 1.15; }
+  dt { font-weight: 700; }
+  dd { margin: 0; word-break: break-all; }
+
+  @media print {
+    @page { size: 6in 1in; margin: 0; }
+    body { background: #fff; }
+    header, #stepView, .no-print { display: none !important; }
+    main { max-width: none; margin: 0; padding: 0; }
+    .output { padding: 0; max-width: none; }
+    .grid { display: block; }
+    .pair { margin: 0; break-inside: avoid; page-break-after: always; break-after: page; }
+    .pair:last-child { page-break-after: auto; break-after: auto; }
+    .card { border: 0; padding: 0.05in; margin: 0; page-break-after: always; break-after: page; }
+    .card:last-child { page-break-after: auto; break-after: auto; }
+  }
+</style>
+</head>
+<body>
+
+<header><h1>ASN &amp; Packing List QR Tool</h1></header>
+
+<main id="stepView">
+  <section class="step">
+    <h2>Step 1 · Upload ASN → box QR codes</h2>
+    <input type="file" id="asnFile" accept=".csv,text/csv">
+    <div class="status" id="asnStatus"></div>
+    <button id="asnBtn" disabled>Generate box QR codes</button>
+  </section>
+
+  <section class="step">
+    <h2>Step 2 · Upload packing list → chassis QR codes</h2>
+    <input type="file" id="plFile" accept=".csv,text/csv">
+    <div class="row">
+      <label>PI <input type="text" id="piInput" class="txt" placeholder="Enter PI" style="width:120px"></label>
+      <label>Country (from ASN) <input type="text" id="countryInput" class="txt" placeholder="Upload ASN first" readonly style="width:200px"></label>
+    </div>
+    <label class="lbl">Select chassis numbers</label>
+    <div id="qrMs"></div>
+    <div class="status" id="plStatus"></div>
+    <button id="plBtn" disabled>Generate QR codes</button>
+  </section>
+
+</main>
+
+<section class="output" id="output" hidden>
+  <div class="toolbar no-print">
+    <button id="printBtn">Print</button>
+    <button id="closeBtn" class="secondary">Close</button>
+    <strong id="outTitle"></strong>
+  </div>
+  <div id="notes" class="muted no-print"></div>
+  <div class="grid" id="grid"></div>
+</section>
+
+<script>
+(function () {
+  'use strict';
+
+  const $ = id => document.getElementById(id);
+  const el = (tag, cls) => { const e = document.createElement(tag); if (cls) e.className = cls; return e; };
+  const state = { asn: null, pl: null, chassis: [] };
+
+  // ---------- CSV parsing (quotes, CRLF, BOM) ----------
+  function parseCSV(text) {
+    text = text.replace(/^\uFEFF/, '');
+    const rows = [];
+    let row = [], field = '', inQ = false;
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (inQ) {
+        if (c === '"') {
+          if (text[i + 1] === '"') { field += '"'; i++; } else inQ = false;
+        } else field += c;
+      } else if (c === '"') {
+        inQ = true;
+      } else if (c === ',') {
+        row.push(field); field = '';
+      } else if (c === '\n' || c === '\r') {
+        if (c === '\r' && text[i + 1] === '\n') i++;
+        row.push(field); rows.push(row); row = []; field = '';
+      } else {
+        field += c;
+      }
+    }
+    if (field.length || row.length) { row.push(field); rows.push(row); }
+    return rows;
+  }
+
+  function readTable(text) {
+    const raw = parseCSV(text);
+    if (!raw.length) return { headers: [], rows: [] };
+    const headers = raw[0].map(h => h.trim());
+    const rows = raw.slice(1)
+      .map(cells => {
+        const o = {};
+        headers.forEach((h, i) => { if (h) o[h] = (cells[i] || '').trim(); });
+        return o;
+      })
+      .filter(o => Object.values(o).some(v => v !== ''));
+    return { headers, rows };
+  }
+
+  // ---------- QR builders ----------
+  function makeUnique(cards) {
+    const count = new Map();
+    cards.forEach(c => {
+      const n = (count.get(c.payload) || 0) + 1;
+      count.set(c.payload, n);
+      if (n > 1) c.payload += '|DUP:' + n;
+    });
+    return cards;
+  }
+
+  function buildAsnCards(table) {
+    return table.rows.map((r, i) => {
+      const fields = table.headers.filter(h => h && r[h] !== '').map(h => [h, r[h]]);
+      const payload = ['ASN', 'ROW:' + (i + 1)].concat(fields.map(([h, v]) => h + ':' + v)).join('|');
+      return { fields, payload };
+    });
+  }
+
+  function buildPackingCards(rows, selected, pi, country) {
+    const cards = [];
+    let noChassis = 0;
+    rows.forEach(r => {
+      if (!r.Chassis_number) { noChassis++; return; }
+      if (!selected.has(r.Chassis_number)) return;
+      const part = (r.Part_name || '').replace(/\s+/g, ' ').trim();
+      const box = r.Box_number || '';
+      const model = r.Model_number || '';
+      const ch = r.Chassis_number;
+      const n = parseInt(r.Qr_quantity, 10) || parseInt(r.Quantity, 10) || 1;
+      for (let k = 1; k <= n; k++) {
+        cards.push({
+          fields: [
+            ['PI', pi], ['Country', country], ['Model', model], ['Ch.No', ch],
+            ['Part', part], ['Qty', '1'], ['Id No', box]
+          ],
+          payload: ['PI:' + pi, 'CTRY:' + country, 'MODEL:' + model, 'CH:' + ch,
+                    'PART:' + part, 'ID:' + box, 'UNIT:' + k + '/' + n].join('|')
+        });
+      }
+    });
+    return { cards, noChassis };
+  }
+
+  // ---------- QR output ----------
+  function showOutput(title, notes, cards) {
+    if (typeof QRCode === 'undefined') {
+      alert('The QR library did not load. Check the internet connection and reload the page.');
+      return;
+    }
+    if (!cards.length) { alert('Nothing to generate.'); return; }
+    $('stepView').hidden = true;
+    $('output').hidden = false;
+    $('outTitle').textContent = title + ' · ' + cards.length + ' QR codes';
+    $('notes').textContent = ['Labels 3 in × 1 in. Print dialog: paper size 3 × 1 in (custom if listed), margins none, scale 100%, headers/footers off.'].concat(notes.filter(Boolean)).join(' ');
+    const grid = $('grid');
+    grid.textContent = '';
+    let pair = null;
+    cards.forEach(c => {
+      const card = el('div', 'card');
+      const qr = el('div', 'qr');
+      const dl = el('dl');
+      c.fields.forEach(([k, v]) => {
+        const dt = el('dt'); dt.textContent = k;
+        const dd = el('dd'); dd.textContent = v;
+        dl.append(dt, dd);
+      });
+      card.append(qr, dl);
+      // two labels side by side per row / per printed page
+      if (!pair || pair.childElementCount === 2) { pair = el('div', 'pair'); grid.append(pair); }
+      pair.append(card);
+      new QRCode(qr, { text: c.payload, width: 256, height: 256, correctLevel: QRCode.CorrectLevel.M });
+    });
+    window.scrollTo(0, 0);
+  }
+
+  // Country comes from the ASN's Destination column (first filled value).
+  function countryFromAsn(table) {
+    const col = table.headers.find(h => h.toLowerCase() === 'destination');
+    if (!col) return '';
+    const row = table.rows.find(r => r[col]);
+    return row ? row[col] : '';
+  }
+
+  // Generate needs a chassis selection, a PI typed in, and a country from the ASN.
+  function updatePlButton() {
+    $('plBtn').disabled = !state.pl || qrMs.selected.size === 0 ||
+      !$('piInput').value.trim() || !$('countryInput').value.trim();
+  }
+
+  function setStatus(id, msg, isErr) {
+    const s = $(id);
+    s.textContent = msg;
+    s.className = 'status' + (isErr ? ' err' : '');
+  }
+
+  // ---------- reusable multi-select with Select all ----------
+  function createMultiSelect(container, emptyText) {
+    container.classList.add('ms');
+    const ms = { items: [], selected: new Set(), enabled: false, onChange: null };
+
+    const control = el('div', 'ms-control');
+    const chips = el('div', 'chips-wrap');
+    const caret = el('span', 'caret'); caret.textContent = '▾';
+    control.append(chips, caret);
+
+    const panel = el('div', 'ms-panel'); panel.hidden = true;
+    const search = el('input', 'search'); search.type = 'text'; search.placeholder = 'Search chassis number';
+    const allLab = el('label', 'ms-opt ms-all');
+    const all = el('input'); all.type = 'checkbox';
+    const allText = el('span'); allText.append(all, document.createTextNode(' Select all'));
+    const total = el('span', 'muted');
+    allLab.append(allText, total);
+    const list = el('div', 'ms-list');
+    panel.append(search, allLab, list);
+    container.append(control, panel);
+
+    function renderChips() {
+      chips.textContent = '';
+      if (!ms.selected.size) {
+        const p = el('span', 'placeholder');
+        p.textContent = ms.enabled ? emptyText : 'Upload packing list first';
+        chips.append(p);
+        return;
+      }
+      ms.items.filter(c => ms.selected.has(c)).forEach(c => {
+        const chip = el('span', 'chip');
+        chip.append(document.createTextNode(c));
+        const x = el('button'); x.type = 'button'; x.textContent = '×';
+        x.addEventListener('click', e => { e.stopPropagation(); ms.selected.delete(c); refresh(); });
+        chip.append(x);
+        chips.append(chip);
+      });
+    }
+
+    function renderList() {
+      const q = search.value.trim().toLowerCase();
+      list.textContent = '';
+      ms.items.filter(c => c.toLowerCase().includes(q)).forEach(c => {
+        const lab = el('label', 'ms-opt');
+        const cb = el('input'); cb.type = 'checkbox'; cb.checked = ms.selected.has(c);
+        cb.addEventListener('change', () => {
+          if (cb.checked) ms.selected.add(c); else ms.selected.delete(c);
+          refresh();
+        });
+        lab.append(cb, document.createTextNode(c));
+        list.append(lab);
+      });
+    }
+
+    function refresh() {
+      renderList();
+      renderChips();
+      const n = ms.selected.size, t = ms.items.length;
+      all.checked = t > 0 && n === t;
+      all.indeterminate = n > 0 && n < t;
+      total.textContent = n + ' / ' + t + ' selected';
+      control.classList.toggle('disabled', !ms.enabled);
+      if (ms.onChange) ms.onChange(ms);
+    }
+
+    control.addEventListener('click', () => {
+      if (!ms.enabled) return;
+      panel.hidden = !panel.hidden;
+      if (!panel.hidden) search.focus();
+    });
+    search.addEventListener('input', renderList);
+    all.addEventListener('change', () => {
+      if (all.checked) ms.items.forEach(c => ms.selected.add(c));
+      else ms.selected.clear();
+      refresh();
+    });
+
+    ms.setItems = items => {
+      ms.items = items.slice();
+      ms.selected = new Set();
+      ms.enabled = items.length > 0;
+      refresh();
+    };
+    ms.ordered = () => ms.items.filter(c => ms.selected.has(c));
+    refresh();
+    return ms;
+  }
+
+  // close any open dropdown when clicking outside it
+  document.addEventListener('click', e => {
+    document.querySelectorAll('.ms').forEach(c => {
+      if (!c.contains(e.target)) c.querySelector('.ms-panel').hidden = true;
+    });
+  });
+
+  // ---------- chassis dropdowns ----------
+  const qrMs = createMultiSelect($('qrMs'), 'Select chassis numbers');
+  qrMs.onChange = () => updatePlButton();
+  $('piInput').addEventListener('input', updatePlButton);
+
+  // ---------- Step 1: ASN ----------
+  $('asnFile').addEventListener('change', async () => {
+    const f = $('asnFile').files[0];
+    if (!f) return;
+    const table = readTable(await f.text());
+    state.asn = table;
+    $('countryInput').value = countryFromAsn(table);
+    updatePlButton();
+    if (!table.rows.length) {
+      setStatus('asnStatus', 'No data rows found in this file (headers only). Nothing to generate.', true);
+      $('asnBtn').disabled = true;
+      return;
+    }
+    setStatus('asnStatus', table.rows.length + ' row(s) read, ' + table.headers.length + ' columns.');
+    $('asnBtn').disabled = false;
+  });
+  $('asnBtn').addEventListener('click', () => {
+    if (!state.asn) return;
+    showOutput('Box QR codes (ASN)', [], makeUnique(buildAsnCards(state.asn)));
+  });
+
+  // ---------- Step 2: packing list ----------
+  $('plFile').addEventListener('change', async () => {
+    const f = $('plFile').files[0];
+    if (!f) return;
+    const table = readTable(await f.text());
+    const needed = ['Part_name', 'Quantity', 'Box_number', 'Model_number', 'Chassis_number'];
+    const missing = needed.filter(h => !table.headers.includes(h));
+    if (missing.length) {
+      state.pl = null;
+      state.chassis = [];
+      setStatus('plStatus', 'Missing columns: ' + missing.join(', '), true);
+      setAllChassis([]);
+      return;
+    }
+    state.pl = table;
+    state.chassis = [...new Set(table.rows.map(r => r.Chassis_number).filter(Boolean))];
+    setStatus('plStatus', table.rows.length + ' rows, ' + state.chassis.length + ' chassis numbers found.');
+    setAllChassis(state.chassis);
+  });
+
+  function setAllChassis(list) {
+    qrMs.setItems(list);
+  }
+
+  $('plBtn').addEventListener('click', () => {
+    if (!state.pl || !qrMs.selected.size) return;
+    const built = buildPackingCards(state.pl.rows, qrMs.selected,
+      $('piInput').value.trim(), $('countryInput').value.trim());
+    const notes = [];
+    if (built.noChassis) notes.push(built.noChassis + ' packing-list row(s) without a chassis number were not included.');
+    showOutput('Chassis QR codes · ' + qrMs.selected.size + ' chassis', notes, makeUnique(built.cards));
+  });
+
+  // ---------- QR output controls ----------
+  $('printBtn').addEventListener('click', () => window.print());
+  $('closeBtn').addEventListener('click', () => {
+    $('output').hidden = true;
+    $('stepView').hidden = false;
+    $('grid').textContent = '';
+  });
+
+  // initial state
+  setAllChassis([]);
+
+  // exposed for testing only
+  window.QRTool = { parseCSV, readTable, buildAsnCards, buildPackingCards, makeUnique };
+})();
+</script>
+</body>
+</html>
