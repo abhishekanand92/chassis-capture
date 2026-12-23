@@ -1,0 +1,956 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2e7d32">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<title>Chassis Tools</title>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; background: #f4f5f7; color: #222; }
+  header { background: #2e7d32; color: #fff; padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; z-index: 5; }
+  header h1 { margin: 0; font-size: 18px; }
+  .badge { background: #fff; color: #2e7d32; border-radius: 12px; padding: 2px 10px; font-weight: 700; font-size: 14px; }
+  main { max-width: 760px; margin: 0 auto; padding: 12px; }
+  .card { background: #fff; border-radius: 10px; padding: 14px; margin-bottom: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.1); }
+  .card h2 { margin: 0 0 10px; font-size: 16px; }
+  video { width: 100%; max-height: 55vh; background: #000; border-radius: 8px; display: block; object-fit: cover; }
+  .lbl { display: block; font-weight: 600; margin: 12px 0 6px; font-size: 14px; }
+  .txt { width: 100%; padding: 10px; border: 1px solid #bbb; border-radius: 6px; font-size: 16px; font-family: inherit; }
+  .row { display: flex; gap: 8px; margin-top: 12px; }
+  .row .txt { flex: 1; }
+  button { background: #2e7d32; color: #fff; border: 0; border-radius: 6px; padding: 12px 16px; font-size: 15px; cursor: pointer; margin-top: 10px; }
+  button:disabled { background: #9e9e9e; cursor: not-allowed; }
+  button.secondary { background: #fff; color: #2e7d32; border: 1px solid #2e7d32; width: 100%; }
+  button.big { width: 100%; font-size: 17px; padding: 14px; }
+  .btnrow { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+  .filebtn { position: relative; flex: 1; text-align: center; background: #fff; color: #2e7d32; border: 1px solid #2e7d32; border-radius: 6px; padding: 12px 10px; font-size: 15px; cursor: pointer; }
+  .sr { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; pointer-events: none; }
+  .status { font-size: 14px; color: #555; margin-top: 10px; min-height: 18px; }
+  .status.err { color: #c62828; }
+  .muted { color: #777; font-size: 14px; }
+  .qrow { display: flex; gap: 10px; align-items: center; border: 1px solid #ddd; border-radius: 8px; padding: 8px; margin-bottom: 8px; }
+  .qrow img { width: 56px; height: 56px; object-fit: cover; border-radius: 6px; flex: 0 0 auto; }
+  .qtxt { flex: 1; min-width: 0; font-size: 13px; }
+  .qt1 { font-weight: 700; font-family: monospace; font-size: 14px; word-break: break-all; }
+  .qt2 { color: #444; word-break: break-word; }
+  .qt3 { color: #555; }
+  .qrow.error .qt3 { color: #c62828; }
+  .qrow.sending .qt3 { color: #1565c0; }
+  .qx { background: #eee; color: #333; margin: 0; padding: 4px 10px; font-size: 18px; }
+
+  /* tabs */
+  .tabs { display: flex; gap: 8px; margin: 12px 0; }
+  .tab { flex: 1; background: #fff; color: #2e7d32; border: 1px solid #2e7d32; margin-top: 0; padding: 12px 8px; font-weight: 600; }
+  .tab.active { background: #2e7d32; color: #fff; }
+
+  /* QR tool */
+  .qstep { background: #fff; border-radius: 10px; padding: 18px; margin-bottom: 16px; box-shadow: 0 1px 3px rgba(0,0,0,.1); }
+  .qstep h2 { margin: 0 0 12px; font-size: 17px; }
+  .prow { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
+  .prow label { display: flex; flex-direction: column; font-size: 13px; font-weight: 600; gap: 4px; }
+  .ms { position: relative; }
+  .ms-control { border: 1px solid #bbb; border-radius: 6px; min-height: 44px; padding: 6px 34px 6px 6px; background: #fff; cursor: pointer; position: relative; }
+  .ms-control.disabled { opacity: .6; cursor: not-allowed; }
+  .chips-wrap { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .placeholder { color: #888; padding: 4px; font-size: 14px; }
+  .caret { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); color: #555; }
+  .chip { background: #e3f2fd; border: 1px solid #90caf9; border-radius: 4px; padding: 3px 6px; font-size: 13px; display: inline-flex; align-items: center; gap: 4px; font-family: monospace; }
+  .chip button { background: none; color: #1565c0; border: 0; margin: 0; padding: 0 2px; font-size: 15px; line-height: 1; cursor: pointer; }
+  .ms-panel { position: absolute; left: 0; right: 0; top: 100%; margin-top: 4px; background: #fff; border: 1px solid #bbb; border-radius: 6px; box-shadow: 0 6px 16px rgba(0,0,0,.15); z-index: 10; }
+  .search { width: 100%; border: 0; border-bottom: 1px solid #ddd; padding: 10px 12px; font-size: 14px; outline: none; border-radius: 6px 6px 0 0; }
+  .ms-opt { display: flex; align-items: center; gap: 10px; padding: 9px 12px; font-family: monospace; font-size: 14px; cursor: pointer; }
+  .ms-opt:hover { background: #f1f8e9; }
+  .ms-all { font-family: system-ui, sans-serif; font-weight: 600; border-bottom: 1px solid #eee; justify-content: space-between; }
+  .ms-list { max-height: 260px; overflow-y: auto; }
+
+  /* QR output: each label is 3 in wide x 1 in high (Citizen CLS631 II) */
+  .output { padding: 12px 0; }
+  .toolbar { display: flex; gap: 10px; align-items: center; margin-bottom: 8px; flex-wrap: wrap; }
+  .toolbar button { margin: 0; }
+  .toolbar button.secondary { width: auto; }
+  .grid { display: block; }
+  .pair { display: flex; width: 6in; height: 1in; margin-bottom: 10px; }
+  .lcard { width: 3in; height: 1in; background: #fff; border: 1px dashed #bbb; padding: 0.04in; display: flex; gap: 0.05in; align-items: center; overflow: hidden; color: #000; }
+  .lqr { flex: 0 0 auto; width: 0.7in; height: 0.7in; }
+  .lqr img, .lqr canvas { display: block; width: 100% !important; height: 100% !important; }
+  dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 0 0.04in; font-size: 6.5pt; line-height: 1.15; }
+  dt { font-weight: 700; }
+  dd { margin: 0; word-break: break-all; }
+
+  @media print {
+    @page { size: 6in 1in; margin: 0; }
+    body * { visibility: hidden; }
+    #output, #output * { visibility: visible; }
+    #output { position: absolute; left: 0; top: 0; width: 100%; margin: 0; padding: 0; }
+    .no-print { display: none !important; }
+    .grid { display: block; }
+    .pair { margin: 0; break-inside: avoid; page-break-after: always; break-after: page; }
+    .pair:last-child { page-break-after: auto; break-after: auto; }
+    .lcard { border: 0; padding: 0.05in; margin: 0; page-break-after: always; break-after: page; }
+    .lcard:last-child { page-break-after: auto; break-after: auto; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Chassis Tools</h1>
+  <span class="badge" id="queueBadge">0</span>
+</header>
+
+<main>
+  <nav class="tabs no-print">
+    <button id="tabQr" class="tab active" type="button">1 · Generate QR codes</button>
+    <button id="tabPhotos" class="tab" type="button">2 · Upload pictures</button>
+  </nav>
+
+  <!-- ===== Section 1: generate QR codes ===== -->
+  <div id="qrTab">
+    <section id="stepView">
+      <section class="qstep">
+        <h2>Step 1 · Upload ASN → box QR codes</h2>
+        <input type="file" id="asnFile" accept=".csv,text/csv">
+        <div class="status" id="asnStatus"></div>
+        <button id="asnBtn" disabled>Generate box QR codes</button>
+      </section>
+
+      <section class="qstep">
+        <h2>Step 2 · Upload packing list → chassis QR codes</h2>
+        <input type="file" id="plFile" accept=".csv,text/csv">
+        <div class="prow">
+          <label>PI <input type="text" id="piInput" class="txt" placeholder="Enter PI" style="width:120px"></label>
+          <label>Country (from ASN) <input type="text" id="countryInput" class="txt" placeholder="Upload ASN first" readonly style="width:200px"></label>
+        </div>
+        <label class="lbl">Select chassis numbers</label>
+        <div id="qrMs"></div>
+        <div class="status" id="plStatus"></div>
+        <button id="plBtn" disabled>Generate QR codes</button>
+      </section>
+    </section>
+
+    <section class="output" id="output" hidden>
+      <div class="toolbar no-print">
+        <button id="printBtn" type="button">Print</button>
+        <button id="closeBtn" class="secondary" type="button">Close</button>
+        <strong id="outTitle"></strong>
+      </div>
+      <div id="notes" class="muted no-print"></div>
+      <div class="grid" id="grid"></div>
+    </section>
+  </div>
+
+  <!-- ===== Section 2: upload pictures ===== -->
+  <div id="photoTab" hidden>
+    <!-- Step 1: scan -->
+    <section class="card" id="scanView">
+      <h2>1. Scan the chassis QR</h2>
+      <video id="video" playsinline muted></video>
+      <canvas id="scanCanvas" hidden></canvas>
+      <div class="status" id="scanStatus"></div>
+      <div class="row">
+        <input type="text" id="manualCode" class="txt" placeholder="Or type the chassis number" autocapitalize="characters">
+        <button id="manualBtn" type="button">Use</button>
+      </div>
+    </section>
+
+    <!-- Step 2: photos and remarks for the scanned chassis -->
+    <section class="card" id="captureView" hidden>
+      <h2>2. Photos for <span id="chassisLabel"></span></h2>
+      <label class="lbl" for="sectionSel">Section</label>
+      <select id="sectionSel" class="txt">
+        <option>PDI</option>
+        <option>CUBING</option>
+        <option>PACKING</option>
+        <option>STUFFING</option>
+      </select>
+      <label class="lbl" for="remarks">Remarks (optional)</label>
+      <textarea id="remarks" class="txt" rows="2" placeholder="Anything to note about these photos"></textarea>
+      <div class="btnrow">
+        <label class="filebtn">Choose photos<input id="pickIn" class="sr" type="file" accept="image/*" multiple></label>
+        <label class="filebtn">Take photo<input id="camIn" class="sr" type="file" accept="image/*" capture="environment"></label>
+      </div>
+      <div class="status" id="captureStatus"></div>
+      <button id="nextBtn" class="secondary" type="button">Scan next chassis</button>
+    </section>
+
+    <!-- Upload queue -->
+    <section class="card">
+      <h2>Upload queue</h2>
+      <div id="queueList"></div>
+      <div class="status" id="uploadStatus"></div>
+      <button id="uploadBtn" class="big" type="button" disabled>Upload to Google Drive</button>
+    </section>
+  </div>
+</main>
+
+<!-- ===== Script: photo capture, Google Drive and tabs ===== -->
+<script>
+(function () {
+  'use strict';
+
+  // ===== One-time configuration =====
+  const CLIENT_ID = '96378753170-8vo1h4htea1brnjbkg9o860cfcosrs2v.apps.googleusercontent.com';
+  const EDITOR_EMAIL = 'x.abhishekanand@gmail.com';
+  const ROOT_NAME = 'Chassis Photos';
+  const SCOPE = 'https://www.googleapis.com/auth/drive.file';
+  const MAX_IMAGE_PX = 1600;
+  const JPEG_QUALITY = 0.8;
+
+  const $ = id => document.getElementById(id);
+  const el = (tag, cls) => { const e = document.createElement(tag); if (cls) e.className = cls; return e; };
+  const state = { chassis: null, seq: 0, items: [], busy: false, scanning: false, stream: null };
+
+  function setStatus(id, msg, isErr) {
+    const s = $(id);
+    s.textContent = msg;
+    s.className = 'status' + (isErr ? ' err' : '');
+  }
+
+  // ---------- chassis code from a QR payload ----------
+  // Label QRs look like "PI:455|CTRY:...|CH:MEMRMKSNSDTH92528|...". A plain code is also accepted.
+  // ASN box labels use Identification-1 as their code.
+  function chassisFromPayload(text) {
+    const t = String(text || '').trim();
+    // chassis label: "...|CH:MEMRMKSNSDTH92528|..."
+    const ch = /(?:^|\|)CH:([^|]+)/.exec(t);
+    if (ch) return ch[1].trim();
+    // ASN label: "ASN|ROW:1|Model-number:...|Identification-1:YMJS0047ATLL01753|..."
+    const id1 = /(?:^|\|)Identification-1:([^|]+)/.exec(t);
+    if (id1) return id1[1].trim();
+    // a plain code typed in
+    if (t && !/[|:]/.test(t) && t.length <= 40) return t;
+    return null;
+  }
+
+  // ---------- local queue (IndexedDB) ----------
+  // Record: { id, chassis, section, remarks, blob, status, error }
+  const DB_NAME = 'chassisCaptureQueue';
+  const STORE = 'items';
+  let dbPromise = null;
+
+  function openDb() {
+    return new Promise((resolve, reject) => {
+      const req = indexedDB.open(DB_NAME, 1);
+      req.onupgradeneeded = () => req.result.createObjectStore(STORE, { keyPath: 'id' });
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  function dbRun(mode, makeRequest) {
+    if (!dbPromise) dbPromise = openDb();
+    return dbPromise.then(d => new Promise((resolve, reject) => {
+      const tx = d.transaction(STORE, mode);
+      const req = makeRequest(tx.objectStore(STORE));
+      tx.oncomplete = () => resolve(req ? req.result : undefined);
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+    }));
+  }
+
+  const dbPut = rec => dbRun('readwrite', s => s.put(rec));
+  const dbDel = id => dbRun('readwrite', s => s.delete(id));
+  const dbAll = () => dbRun('readonly', s => s.getAll());
+
+  const urlCache = new Map();
+  function photoUrl(rec) {
+    if (!urlCache.has(rec.id)) urlCache.set(rec.id, URL.createObjectURL(rec.blob));
+    return urlCache.get(rec.id);
+  }
+  function forgetUrl(rec) {
+    if (urlCache.has(rec.id)) { URL.revokeObjectURL(urlCache.get(rec.id)); urlCache.delete(rec.id); }
+  }
+
+  // ---------- scanner ----------
+  const video = $('video');
+  const scanCanvas = $('scanCanvas');
+  const sctx = scanCanvas.getContext('2d', { willReadFrequently: true });
+  let detector = null;
+  if ('BarcodeDetector' in window) {
+    try { detector = new BarcodeDetector({ formats: ['qr_code'] }); } catch (e) { detector = null; }
+  }
+
+  async function startScanner() {
+    if (state.scanning) return;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setStatus('scanStatus', 'Camera not available here. Type the chassis number below.', true);
+      return;
+    }
+    try {
+      state.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+      video.srcObject = state.stream;
+      await video.play();
+      state.scanning = true;
+      setStatus('scanStatus', 'Point the camera at the QR label.');
+      scanTick();
+    } catch (e) {
+      setStatus('scanStatus', 'Could not open the camera (' + e.message + '). Type the chassis number below.', true);
+    }
+  }
+
+  function stopScanner() {
+    state.scanning = false;
+    if (state.stream) { state.stream.getTracks().forEach(t => t.stop()); state.stream = null; }
+    video.srcObject = null;
+  }
+
+  async function scanTick() {
+    if (!state.scanning) return;
+    let text = null;
+    try {
+      if (detector) {
+        const codes = await detector.detect(video);
+        if (codes.length) text = codes[0].rawValue;
+      } else if (window.jsQR && video.videoWidth) {
+        scanCanvas.width = video.videoWidth;
+        scanCanvas.height = video.videoHeight;
+        sctx.drawImage(video, 0, 0, scanCanvas.width, scanCanvas.height);
+        const img = sctx.getImageData(0, 0, scanCanvas.width, scanCanvas.height);
+        const code = jsQR(img.data, img.width, img.height);
+        if (code) text = code.data;
+      }
+    } catch (e) { /* keep scanning */ }
+
+    if (text) {
+      const ch = chassisFromPayload(text);
+      if (ch) { stopScanner(); openChassis(ch); return; }
+      setStatus('scanStatus', 'That QR is not a chassis or ASN label. Keep scanning.', true);
+    }
+    setTimeout(scanTick, 250);
+  }
+
+  // ---------- switching between scan and capture ----------
+  function openChassis(ch) {
+    state.chassis = ch;
+    $('chassisLabel').textContent = ch;
+    $('remarks').value = '';
+    setStatus('captureStatus', '');
+    $('scanView').hidden = true;
+    $('captureView').hidden = false;
+  }
+
+  function showScan() {
+    state.chassis = null;
+    $('captureView').hidden = true;
+    $('scanView').hidden = false;
+    $('manualCode').value = '';
+    startScanner();
+  }
+
+  $('nextBtn').addEventListener('click', showScan);
+  $('manualBtn').addEventListener('click', () => {
+    const ch = chassisFromPayload($('manualCode').value);
+    if (!ch) { setStatus('scanStatus', 'Type a chassis number.', true); return; }
+    stopScanner();
+    openChassis(ch);
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) stopScanner();
+    else if (!$('photoTab').hidden && !$('scanView').hidden) startScanner();
+  });
+
+  // ---------- tabs ----------
+  // The camera only runs while the Upload pictures tab is open.
+  function showTab(name) {
+    const qr = name === 'qr';
+    $('tabQr').classList.toggle('active', qr);
+    $('tabPhotos').classList.toggle('active', !qr);
+    $('qrTab').hidden = !qr;
+    $('photoTab').hidden = qr;
+    if (qr) stopScanner();
+    else if (!$('scanView').hidden) startScanner();
+  }
+  $('tabQr').addEventListener('click', () => showTab('qr'));
+  $('tabPhotos').addEventListener('click', () => showTab('photos'));
+
+  // ---------- photos ----------
+  function compressImage(file) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, MAX_IMAGE_PX / Math.max(img.naturalWidth, img.naturalHeight));
+        const w = Math.round(img.naturalWidth * scale);
+        const h = Math.round(img.naturalHeight * scale);
+        const canvas = document.createElement('canvas');
+        canvas.width = w; canvas.height = h;
+        canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+        canvas.toBlob(blob => {
+          URL.revokeObjectURL(url);
+          if (blob) resolve(blob); else reject(new Error('Could not encode image'));
+        }, 'image/jpeg', JPEG_QUALITY);
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Could not decode image')); };
+      img.src = url;
+    });
+  }
+
+  async function addPhotos(files) {
+    if (!state.chassis) return;
+    const section = $('sectionSel').value;
+    const remarks = $('remarks').value.trim();
+    let added = 0, backupFailed = false;
+    for (const f of files) {
+      if (!f.type.startsWith('image/')) continue;
+      try {
+        const blob = await compressImage(f);
+        state.seq++;
+        const rec = { id: state.seq, chassis: state.chassis, section, remarks, blob, status: 'pending', error: '' };
+        try { await dbPut(rec); } catch (e) { backupFailed = true; }
+        state.items.push(rec);
+        added++;
+      } catch (e) {
+        setStatus('captureStatus', 'Could not read ' + f.name, true);
+      }
+    }
+    renderQueue();
+    if (added) setStatus('captureStatus', added + ' photo(s) added for ' + state.chassis + ' (' + section + ').' +
+      (backupFailed ? ' Some could not be saved on this device; upload soon.' : ''), backupFailed);
+  }
+
+  function takeFiles(input) {
+    const files = Array.from(input.files || []);
+    input.value = '';
+    addPhotos(files);
+  }
+  $('pickIn').addEventListener('change', () => takeFiles($('pickIn')));
+  $('camIn').addEventListener('change', () => takeFiles($('camIn')));
+
+  // ---------- queue list ----------
+  function renderQueue() {
+    const list = $('queueList');
+    list.textContent = '';
+    if (!state.items.length) {
+      const m = el('div', 'muted'); m.textContent = 'Nothing waiting to upload.';
+      list.append(m);
+    }
+    state.items.forEach(it => {
+      const row = el('div', 'qrow ' + it.status);
+      const img = el('img'); img.src = photoUrl(it); img.alt = '';
+      const txt = el('div', 'qtxt');
+      const t1 = el('div', 'qt1'); t1.textContent = it.chassis + ' · ' + it.section;
+      const t2 = el('div', 'qt2'); t2.textContent = it.remarks ? 'Remarks: ' + it.remarks : 'No remarks';
+      const t3 = el('div', 'qt3');
+      t3.textContent = { pending: 'Waiting to upload', sending: 'Uploading…', error: 'Failed: ' + it.error }[it.status];
+      txt.append(t1, t2, t3);
+      const x = el('button', 'qx'); x.type = 'button'; x.textContent = '×';
+      x.disabled = state.busy || it.status === 'sending';
+      x.addEventListener('click', async () => {
+        state.items = state.items.filter(q => q !== it);
+        forgetUrl(it);
+        try { await dbDel(it.id); } catch (e) { /* ignore */ }
+        renderQueue();
+      });
+      row.append(img, txt, x);
+      list.append(row);
+    });
+    $('queueBadge').textContent = state.items.length;
+    $('uploadBtn').disabled = state.busy || !state.items.length;
+  }
+
+  // ---------- Google sign-in and Drive ----------
+  let tokenClient = null, pending = null, accessToken = null, tokenExpiry = 0;
+
+  function ensureTokenClient() {
+    if (tokenClient) return tokenClient;
+    tokenClient = google.accounts.oauth2.initTokenClient({
+      client_id: CLIENT_ID,
+      scope: SCOPE,
+      callback: resp => {
+        const p = pending; pending = null;
+        if (!p) return;
+        if (resp.error) { p.reject(new Error('Google sign-in failed: ' + resp.error)); return; }
+        accessToken = resp.access_token;
+        tokenExpiry = Date.now() + (Number(resp.expires_in) || 3600) * 1000;
+        p.resolve(accessToken);
+      },
+      error_callback: err => {
+        const p = pending; pending = null;
+        if (p) p.reject(new Error('Google sign-in was closed or blocked (' + (err.type || 'unknown') + ').'));
+      }
+    });
+    return tokenClient;
+  }
+
+  // Call straight from a tap on Upload, or the browser blocks the sign-in popup.
+  function getToken() {
+    if (accessToken && Date.now() < tokenExpiry - 60000) return Promise.resolve(accessToken);
+    if (typeof google === 'undefined' || !google.accounts) {
+      return Promise.reject(new Error('Google sign-in did not load. Check the internet connection and try again.'));
+    }
+    return new Promise((resolve, reject) => {
+      pending = { resolve, reject };
+      ensureTokenClient().requestAccessToken({ prompt: '' });
+    });
+  }
+
+  async function driveFetch(url, opts) {
+    const token = await getToken();
+    const headers = Object.assign({ Authorization: 'Bearer ' + token }, opts.headers || {});
+    const res = await fetch(url, Object.assign({}, opts, { headers }));
+    if (res.status === 401) { accessToken = null; throw new Error('Google session expired. Press upload again.'); }
+    if (!res.ok) throw new Error('Drive error ' + res.status + ': ' + (await res.text()).slice(0, 200));
+    return res.json();
+  }
+
+  const folderCache = new Map();
+  async function findOrCreateFolder(name, parentId) {
+    const key = (parentId || 'root') + '/' + name;
+    if (folderCache.has(key)) return folderCache.get(key);
+    const safe = name.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    let q = "name='" + safe + "' and mimeType='application/vnd.google-apps.folder' and trashed=false";
+    if (parentId) q += " and '" + parentId + "' in parents";
+    const found = await driveFetch('https://www.googleapis.com/drive/v3/files?fields=files(id)&spaces=drive&q=' + encodeURIComponent(q), { method: 'GET' });
+    let id = found.files && found.files[0] && found.files[0].id;
+    if (!id) {
+      const meta = { name, mimeType: 'application/vnd.google-apps.folder' };
+      if (parentId) meta.parents = [parentId];
+      const created = await driveFetch('https://www.googleapis.com/drive/v3/files?fields=id', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(meta)
+      });
+      id = created.id;
+    }
+    folderCache.set(key, id);
+    return id;
+  }
+
+  async function ensureShared(folderId) {
+    const flag = 'sharedWith:' + EDITOR_EMAIL + ':' + folderId;
+    if (localStorage.getItem(flag)) return;
+    await driveFetch('https://www.googleapis.com/drive/v3/files/' + folderId +
+      '/permissions?sendNotificationEmail=false&fields=id', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type: 'user', role: 'writer', emailAddress: EDITOR_EMAIL })
+    });
+    localStorage.setItem(flag, '1');
+  }
+
+  // Remarks go into the Drive file's description field.
+  async function uploadFile(name, parentId, blob, description) {
+    const token = await getToken();
+    const boundary = 'capture' + Date.now().toString(16) + Math.random().toString(16).slice(2);
+    const meta = { name, parents: [parentId] };
+    if (description) meta.description = description;
+    const body = new Blob([
+      '--' + boundary + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n',
+      JSON.stringify(meta),
+      '\r\n--' + boundary + '\r\nContent-Type: image/jpeg\r\n\r\n',
+      blob,
+      '\r\n--' + boundary + '--'
+    ]);
+    const res = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'multipart/related; boundary=' + boundary },
+      body
+    });
+    if (res.status === 401) { accessToken = null; throw new Error('Google session expired. Press upload again.'); }
+    if (!res.ok) throw new Error('Upload failed ' + res.status + ': ' + (await res.text()).slice(0, 200));
+    return res.json();
+  }
+
+  function stamp() {
+    const d = new Date();
+    const p = n => String(n).padStart(2, '0');
+    return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds());
+  }
+
+  // ---------- upload ----------
+  $('uploadBtn').addEventListener('click', async () => {
+    if (CLIENT_ID.startsWith('PASTE_')) { alert('Google sign-in is not set up for this app yet.'); return; }
+    if (!state.items.length) return;
+
+    state.busy = true;
+    renderQueue();
+    let rootId;
+    try {
+      setStatus('uploadStatus', 'Signing in to Google…');
+      await getToken();
+      rootId = await findOrCreateFolder(ROOT_NAME, null);
+      await ensureShared(rootId);
+    } catch (e) {
+      setStatus('uploadStatus', e.message, true);
+      state.busy = false;
+      renderQueue();
+      return;
+    }
+
+    const runStamp = stamp();
+    const batch = state.items.slice();
+    let ok = 0, failed = 0;
+    for (let i = 0; i < batch.length; i++) {
+      const it = batch[i];
+      it.status = 'sending';
+      renderQueue();
+      setStatus('uploadStatus', 'Uploading ' + (i + 1) + ' of ' + batch.length + '…');
+      try {
+        const chId = await findOrCreateFolder(it.chassis, rootId);
+        const secId = await findOrCreateFolder(it.section, chId);
+        await uploadFile(it.chassis + '_' + it.section + '_' + runStamp + '_' + it.id + '.jpg', secId, it.blob, it.remarks);
+        try { await dbDel(it.id); } catch (e) { /* ignore */ }
+        forgetUrl(it);
+        state.items = state.items.filter(q => q !== it);
+        ok++;
+      } catch (e) {
+        it.status = 'error';
+        it.error = String(e.message || e);
+        failed++;
+        try { await dbPut(it); } catch (err) { /* ignore */ }
+      }
+      renderQueue();
+    }
+    state.busy = false;
+    renderQueue();
+    setStatus('uploadStatus', 'Done: ' + ok + ' uploaded, ' + failed + ' failed.' + (failed ? ' Press upload again to retry the rest.' : ''), failed > 0);
+  });
+
+  window.addEventListener('beforeunload', e => {
+    if (state.busy) { e.preventDefault(); e.returnValue = ''; }
+  });
+
+  // ---------- start ----------
+  async function restoreQueue() {
+    try {
+      const recs = (await dbAll()).sort((a, b) => a.id - b.id);
+      recs.forEach(r => {
+        state.seq = Math.max(state.seq, r.id);
+        if (r.status === 'sending') r.status = 'pending';
+      });
+      state.items = recs;
+    } catch (e) {
+      setStatus('uploadStatus', 'Local storage is unavailable, so queued photos will not survive a reload.', true);
+    }
+    renderQueue();
+  }
+
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  restoreQueue();
+  showTab('qr');
+
+  // exposed for testing only
+  window.CaptureApp = { chassisFromPayload };
+})();
+</script>
+
+<!-- ===== Script: QR code tool ===== -->
+<script>
+(function () {
+  'use strict';
+
+  const $ = id => document.getElementById(id);
+  const el = (tag, cls) => { const e = document.createElement(tag); if (cls) e.className = cls; return e; };
+  const state = { asn: null, pl: null, chassis: [] };
+
+  // ---------- CSV parsing (quotes, CRLF, BOM) ----------
+  function parseCSV(text) {
+    text = text.replace(/^\uFEFF/, '');
+    const rows = [];
+    let row = [], field = '', inQ = false;
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (inQ) {
+        if (c === '"') {
+          if (text[i + 1] === '"') { field += '"'; i++; } else inQ = false;
+        } else field += c;
+      } else if (c === '"') {
+        inQ = true;
+      } else if (c === ',') {
+        row.push(field); field = '';
+      } else if (c === '\n' || c === '\r') {
+        if (c === '\r' && text[i + 1] === '\n') i++;
+        row.push(field); rows.push(row); row = []; field = '';
+      } else {
+        field += c;
+      }
+    }
+    if (field.length || row.length) { row.push(field); rows.push(row); }
+    return rows;
+  }
+
+  function readTable(text) {
+    const raw = parseCSV(text);
+    if (!raw.length) return { headers: [], rows: [] };
+    const headers = raw[0].map(h => h.trim());
+    const rows = raw.slice(1)
+      .map(cells => {
+        const o = {};
+        headers.forEach((h, i) => { if (h) o[h] = (cells[i] || '').trim(); });
+        return o;
+      })
+      .filter(o => Object.values(o).some(v => v !== ''));
+    return { headers, rows };
+  }
+
+  // ---------- QR builders ----------
+  function makeUnique(cards) {
+    const count = new Map();
+    cards.forEach(c => {
+      const n = (count.get(c.payload) || 0) + 1;
+      count.set(c.payload, n);
+      if (n > 1) c.payload += '|DUP:' + n;
+    });
+    return cards;
+  }
+
+  function buildAsnCards(table) {
+    return table.rows.map((r, i) => {
+      const fields = table.headers.filter(h => h && r[h] !== '').map(h => [h, r[h]]);
+      const payload = ['ASN', 'ROW:' + (i + 1)].concat(fields.map(([h, v]) => h + ':' + v)).join('|');
+      return { fields, payload };
+    });
+  }
+
+  function buildPackingCards(rows, selected, pi, country) {
+    const cards = [];
+    let noChassis = 0;
+    rows.forEach(r => {
+      if (!r.Chassis_number) { noChassis++; return; }
+      if (!selected.has(r.Chassis_number)) return;
+      const part = (r.Part_name || '').replace(/\s+/g, ' ').trim();
+      const box = r.Box_number || '';
+      const model = r.Model_number || '';
+      const ch = r.Chassis_number;
+      const n = parseInt(r.Qr_quantity, 10) || parseInt(r.Quantity, 10) || 1;
+      for (let k = 1; k <= n; k++) {
+        cards.push({
+          fields: [
+            ['PI', pi], ['Country', country], ['Model', model], ['Ch.No', ch],
+            ['Part', part], ['Qty', '1'], ['Id No', box]
+          ],
+          payload: ['PI:' + pi, 'CTRY:' + country, 'MODEL:' + model, 'CH:' + ch,
+                    'PART:' + part, 'ID:' + box, 'UNIT:' + k + '/' + n].join('|')
+        });
+      }
+    });
+    return { cards, noChassis };
+  }
+
+  // ---------- QR output ----------
+  function showOutput(title, notes, cards) {
+    if (typeof QRCode === 'undefined') {
+      alert('The QR library did not load. Check the internet connection and reload the page.');
+      return;
+    }
+    if (!cards.length) { alert('Nothing to generate.'); return; }
+    $('stepView').hidden = true;
+    $('output').hidden = false;
+    $('outTitle').textContent = title + ' · ' + cards.length + ' QR codes';
+    $('notes').textContent = ['Labels 3 in × 1 in. Print dialog: paper size 3 × 1 in (custom if listed), margins none, scale 100%, headers/footers off.'].concat(notes.filter(Boolean)).join(' ');
+    const grid = $('grid');
+    grid.textContent = '';
+    let pair = null;
+    cards.forEach(c => {
+      const card = el('div', 'lcard');
+      const qr = el('div', 'lqr');
+      const dl = el('dl');
+      c.fields.forEach(([k, v]) => {
+        const dt = el('dt'); dt.textContent = k;
+        const dd = el('dd'); dd.textContent = v;
+        dl.append(dt, dd);
+      });
+      card.append(qr, dl);
+      // two labels side by side per row / per printed page
+      if (!pair || pair.childElementCount === 2) { pair = el('div', 'pair'); grid.append(pair); }
+      pair.append(card);
+      new QRCode(qr, { text: c.payload, width: 256, height: 256, correctLevel: QRCode.CorrectLevel.M });
+    });
+    window.scrollTo(0, 0);
+  }
+
+  // Country comes from the ASN's Destination column (first filled value).
+  function countryFromAsn(table) {
+    const col = table.headers.find(h => h.toLowerCase() === 'destination');
+    if (!col) return '';
+    const row = table.rows.find(r => r[col]);
+    return row ? row[col] : '';
+  }
+
+  // Generate needs a chassis selection, a PI typed in, and a country from the ASN.
+  function updatePlButton() {
+    $('plBtn').disabled = !state.pl || qrMs.selected.size === 0 ||
+      !$('piInput').value.trim() || !$('countryInput').value.trim();
+  }
+
+  function setStatus(id, msg, isErr) {
+    const s = $(id);
+    s.textContent = msg;
+    s.className = 'status' + (isErr ? ' err' : '');
+  }
+
+  // ---------- reusable multi-select with Select all ----------
+  function createMultiSelect(container, emptyText) {
+    container.classList.add('ms');
+    const ms = { items: [], selected: new Set(), enabled: false, onChange: null };
+
+    const control = el('div', 'ms-control');
+    const chips = el('div', 'chips-wrap');
+    const caret = el('span', 'caret'); caret.textContent = '▾';
+    control.append(chips, caret);
+
+    const panel = el('div', 'ms-panel'); panel.hidden = true;
+    const search = el('input', 'search'); search.type = 'text'; search.placeholder = 'Search chassis number';
+    const allLab = el('label', 'ms-opt ms-all');
+    const all = el('input'); all.type = 'checkbox';
+    const allText = el('span'); allText.append(all, document.createTextNode(' Select all'));
+    const total = el('span', 'muted');
+    allLab.append(allText, total);
+    const list = el('div', 'ms-list');
+    panel.append(search, allLab, list);
+    container.append(control, panel);
+
+    function renderChips() {
+      chips.textContent = '';
+      if (!ms.selected.size) {
+        const p = el('span', 'placeholder');
+        p.textContent = ms.enabled ? emptyText : 'Upload packing list first';
+        chips.append(p);
+        return;
+      }
+      ms.items.filter(c => ms.selected.has(c)).forEach(c => {
+        const chip = el('span', 'chip');
+        chip.append(document.createTextNode(c));
+        const x = el('button'); x.type = 'button'; x.textContent = '×';
+        x.addEventListener('click', e => { e.stopPropagation(); ms.selected.delete(c); refresh(); });
+        chip.append(x);
+        chips.append(chip);
+      });
+    }
+
+    function renderList() {
+      const q = search.value.trim().toLowerCase();
+      list.textContent = '';
+      ms.items.filter(c => c.toLowerCase().includes(q)).forEach(c => {
+        const lab = el('label', 'ms-opt');
+        const cb = el('input'); cb.type = 'checkbox'; cb.checked = ms.selected.has(c);
+        cb.addEventListener('change', () => {
+          if (cb.checked) ms.selected.add(c); else ms.selected.delete(c);
+          refresh();
+        });
+        lab.append(cb, document.createTextNode(c));
+        list.append(lab);
+      });
+    }
+
+    function refresh() {
+      renderList();
+      renderChips();
+      const n = ms.selected.size, t = ms.items.length;
+      all.checked = t > 0 && n === t;
+      all.indeterminate = n > 0 && n < t;
+      total.textContent = n + ' / ' + t + ' selected';
+      control.classList.toggle('disabled', !ms.enabled);
+      if (ms.onChange) ms.onChange(ms);
+    }
+
+    control.addEventListener('click', () => {
+      if (!ms.enabled) return;
+      panel.hidden = !panel.hidden;
+      if (!panel.hidden) search.focus();
+    });
+    search.addEventListener('input', renderList);
+    all.addEventListener('change', () => {
+      if (all.checked) ms.items.forEach(c => ms.selected.add(c));
+      else ms.selected.clear();
+      refresh();
+    });
+
+    ms.setItems = items => {
+      ms.items = items.slice();
+      ms.selected = new Set();
+      ms.enabled = items.length > 0;
+      refresh();
+    };
+    ms.ordered = () => ms.items.filter(c => ms.selected.has(c));
+    refresh();
+    return ms;
+  }
+
+  // close any open dropdown when clicking outside it
+  document.addEventListener('click', e => {
+    document.querySelectorAll('.ms').forEach(c => {
+      if (!c.contains(e.target)) c.querySelector('.ms-panel').hidden = true;
+    });
+  });
+
+  // ---------- chassis dropdowns ----------
+  const qrMs = createMultiSelect($('qrMs'), 'Select chassis numbers');
+  qrMs.onChange = () => updatePlButton();
+  $('piInput').addEventListener('input', updatePlButton);
+
+  // ---------- Step 1: ASN ----------
+  $('asnFile').addEventListener('change', async () => {
+    const f = $('asnFile').files[0];
+    if (!f) return;
+    const table = readTable(await f.text());
+    state.asn = table;
+    $('countryInput').value = countryFromAsn(table);
+    updatePlButton();
+    if (!table.rows.length) {
+      setStatus('asnStatus', 'No data rows found in this file (headers only). Nothing to generate.', true);
+      $('asnBtn').disabled = true;
+      return;
+    }
+    setStatus('asnStatus', table.rows.length + ' row(s) read, ' + table.headers.length + ' columns.');
+    $('asnBtn').disabled = false;
+  });
+  $('asnBtn').addEventListener('click', () => {
+    if (!state.asn) return;
+    showOutput('Box QR codes (ASN)', [], makeUnique(buildAsnCards(state.asn)));
+  });
+
+  // ---------- Step 2: packing list ----------
+  $('plFile').addEventListener('change', async () => {
+    const f = $('plFile').files[0];
+    if (!f) return;
+    const table = readTable(await f.text());
+    const needed = ['Part_name', 'Quantity', 'Box_number', 'Model_number', 'Chassis_number'];
+    const missing = needed.filter(h => !table.headers.includes(h));
+    if (missing.length) {
+      state.pl = null;
+      state.chassis = [];
+      setStatus('plStatus', 'Missing columns: ' + missing.join(', '), true);
+      setAllChassis([]);
+      return;
+    }
+    state.pl = table;
+    state.chassis = [...new Set(table.rows.map(r => r.Chassis_number).filter(Boolean))];
+    setStatus('plStatus', table.rows.length + ' rows, ' + state.chassis.length + ' chassis numbers found.');
+    setAllChassis(state.chassis);
+  });
+
+  function setAllChassis(list) {
+    qrMs.setItems(list);
+  }
+
+  $('plBtn').addEventListener('click', () => {
+    if (!state.pl || !qrMs.selected.size) return;
+    const built = buildPackingCards(state.pl.rows, qrMs.selected,
+      $('piInput').value.trim(), $('countryInput').value.trim());
+    const notes = [];
+    if (built.noChassis) notes.push(built.noChassis + ' packing-list row(s) without a chassis number were not included.');
+    showOutput('Chassis QR codes · ' + qrMs.selected.size + ' chassis', notes, makeUnique(built.cards));
+  });
+
+  // ---------- QR output controls ----------
+  $('printBtn').addEventListener('click', () => window.print());
+  $('closeBtn').addEventListener('click', () => {
+    $('output').hidden = true;
+    $('stepView').hidden = false;
+    $('grid').textContent = '';
+  });
+
+  // initial state
+  setAllChassis([]);
+
+  // exposed for testing only
+  window.QRTool = { parseCSV, readTable, buildAsnCards, buildPackingCards, makeUnique };
+})();
+</script>
+</body>
+</html>
