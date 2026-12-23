@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2e7d32">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<title>Chassis Photo Capture</title>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+<style>
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; background: #f4f5f7; color: #222; }
+  header { background: #2e7d32; color: #fff; padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; z-index: 5; }
+  header h1 { margin: 0; font-size: 18px; }
+  .badge { background: #fff; color: #2e7d32; border-radius: 12px; padding: 2px 10px; font-weight: 700; font-size: 14px; }
+  main { max-width: 600px; margin: 0 auto; padding: 12px; }
+  .card { background: #fff; border-radius: 10px; padding: 14px; margin-bottom: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.1); }
+  .card h2 { margin: 0 0 10px; font-size: 16px; }
+  video { width: 100%; max-height: 55vh; background: #000; border-radius: 8px; display: block; object-fit: cover; }
+  .lbl { display: block; font-weight: 600; margin: 12px 0 6px; font-size: 14px; }
+  .txt { width: 100%; padding: 10px; border: 1px solid #bbb; border-radius: 6px; font-size: 16px; font-family: inherit; }
+  .row { display: flex; gap: 8px; margin-top: 12px; }
+  .row .txt { flex: 1; }
+  button { background: #2e7d32; color: #fff; border: 0; border-radius: 6px; padding: 12px 16px; font-size: 15px; cursor: pointer; margin-top: 10px; }
+  button:disabled { background: #9e9e9e; cursor: not-allowed; }
+  button.secondary { background: #fff; color: #2e7d32; border: 1px solid #2e7d32; width: 100%; }
+  button.big { width: 100%; font-size: 17px; padding: 14px; }
+  .btnrow { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+  .filebtn { position: relative; flex: 1; text-align: center; background: #fff; color: #2e7d32; border: 1px solid #2e7d32; border-radius: 6px; padding: 12px 10px; font-size: 15px; cursor: pointer; }
+  .sr { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; pointer-events: none; }
+  .status { font-size: 14px; color: #555; margin-top: 10px; min-height: 18px; }
+  .status.err { color: #c62828; }
+  .muted { color: #777; font-size: 14px; }
+  .qrow { display: flex; gap: 10px; align-items: center; border: 1px solid #ddd; border-radius: 8px; padding: 8px; margin-bottom: 8px; }
+  .qrow img { width: 56px; height: 56px; object-fit: cover; border-radius: 6px; flex: 0 0 auto; }
+  .qtxt { flex: 1; min-width: 0; font-size: 13px; }
+  .qt1 { font-weight: 700; font-family: monospace; font-size: 14px; word-break: break-all; }
+  .qt2 { color: #444; word-break: break-word; }
+  .qt3 { color: #555; }
+  .qrow.error .qt3 { color: #c62828; }
+  .qrow.sending .qt3 { color: #1565c0; }
+  .qx { background: #eee; color: #333; margin: 0; padding: 4px 10px; font-size: 18px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Chassis Photo Capture</h1>
+  <span class="badge" id="queueBadge">0</span>
+</header>
+
+<main>
+  <!-- Step 1: scan -->
+  <section class="card" id="scanView">
+    <h2>1. Scan the chassis QR</h2>
+    <video id="video" playsinline muted></video>
+    <canvas id="scanCanvas" hidden></canvas>
+    <div class="status" id="scanStatus"></div>
+    <div class="row">
+      <input type="text" id="manualCode" class="txt" placeholder="Or type the chassis number" autocapitalize="characters">
+      <button id="manualBtn" type="button">Use</button>
+    </div>
+  </section>
+
+  <!-- Step 2: photos and remarks for the scanned chassis -->
+  <section class="card" id="captureView" hidden>
+    <h2>2. Photos for <span id="chassisLabel"></span></h2>
+    <label class="lbl" for="sectionSel">Section</label>
+    <select id="sectionSel" class="txt">
+      <option>PDI</option>
+      <option>CUBING</option>
+      <option>PACKING</option>
+      <option>STUFFING</option>
+    </select>
+    <label class="lbl" for="remarks">Remarks (optional)</label>
+    <textarea id="remarks" class="txt" rows="2" placeholder="Anything to note about these photos"></textarea>
+    <div class="btnrow">
+      <label class="filebtn">Choose photos<input id="pickIn" class="sr" type="file" accept="image/*" multiple></label>
+      <label class="filebtn">Take photo<input id="camIn" class="sr" type="file" accept="image/*" capture="environment"></label>
+    </div>
+    <div class="status" id="captureStatus"></div>
+    <button id="nextBtn" class="secondary" type="button">Scan next chassis</button>
+  </section>
+
+  <!-- Upload queue -->
+  <section class="card">
+    <h2>Upload queue</h2>
+    <div id="queueList"></div>
+    <div class="status" id="uploadStatus"></div>
+    <button id="uploadBtn" class="big" type="button" disabled>Upload to Google Drive</button>
+  </section>
+</main>
+
+<script>
+(function () {
+  'use strict';
+
+  // ===== One-time configuration =====
+  const CLIENT_ID = 'PASTE_OAUTH_CLIENT_ID.apps.googleusercontent.com';
+  const EDITOR_EMAIL = 'x.abhishekanand@gmail.com';
+  const ROOT_NAME = 'Chassis Photos';
+  const SCOPE = 'https://www.googleapis.com/auth/drive.file';
+  const MAX_IMAGE_PX = 1600;
+  const JPEG_QUALITY = 0.8;
+
+  const $ = id => document.getElementById(id);
+  const el = (tag, cls) => { const e = document.createElement(tag); if (cls) e.className = cls; return e; };
+  const state = { chassis: null, seq: 0, items: [], busy: false, scanning: false, stream: null };
+
+  function setStatus(id, msg, isErr) {
+    const s = $(id);
+    s.textContent = msg;
+    s.className = 'status' + (isErr ? ' err' : '');
+  }
+
+  // ---------- chassis code from a QR payload ----------
+  // Label QRs look like "PI:455|CTRY:...|CH:MEMRMKSNSDTH92528|...". A plain code is also accepted.
+  // ASN box labels use Identification-1 as their code.
+  function chassisFromPayload(text) {
+    const t = String(text || '').trim();
+    // chassis label: "...|CH:MEMRMKSNSDTH92528|..."
+    const ch = /(?:^|\|)CH:([^|]+)/.exec(t);
+    if (ch) return ch[1].trim();
+    // ASN label: "ASN|ROW:1|Model-number:...|Identification-1:YMJS0047ATLL01753|..."
+    const id1 = /(?:^|\|)Identification-1:([^|]+)/.exec(t);
+    if (id1) return id1[1].trim();
+    // a plain code typed in
+    if (t && !/[|:]/.test(t) && t.length <= 40) return t;
+    return null;
+  }
+
+  // ---------- local queue (IndexedDB) ----------
+  // Record: { id, chassis, section, remarks, blob, status, error }
+  const DB_NAME = 'chassisCaptureQueue';
+  const STORE = 'items';
+  let dbPromise = null;
+
+  function openDb() {
+    return new Promise((resolve, reject) => {
+      const req = indexedDB.open(DB_NAME, 1);
+      req.onupgradeneeded = () => req.result.createObjectStore(STORE, { keyPath: 'id' });
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  function dbRun(mode, makeRequest) {
+    if (!dbPromise) dbPromise = openDb();
+    return dbPromise.then(d => new Promise((resolve, reject) => {
+      const tx = d.transaction(STORE, mode);
+      const req = makeRequest(tx.objectStore(STORE));
+      tx.oncomplete = () => resolve(req ? req.result : undefined);
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+    }));
+  }
+
+  const dbPut = rec => dbRun('readwrite', s => s.put(rec));
+  const dbDel = id => dbRun('readwrite', s => s.delete(id));
+  const dbAll = () => dbRun('readonly', s => s.getAll());
+
+  const urlCache = new Map();
+  function photoUrl(rec) {
+    if (!urlCache.has(rec.id)) urlCache.set(rec.id, URL.createObjectURL(rec.blob));
+    return urlCache.get(rec.id);
+  }
+  function forgetUrl(rec) {
+    if (urlCache.has(rec.id)) { URL.revokeObjectURL(urlCache.get(rec.id)); urlCache.delete(rec.id); }
+  }
+
+  // ---------- scanner ----------
+  const video = $('video');
+  const scanCanvas = $('scanCanvas');
+  const sctx = scanCanvas.getContext('2d', { willReadFrequently: true });
+  let detector = null;
+  if ('BarcodeDetector' in window) {
+    try { detector = new BarcodeDetector({ formats: ['qr_code'] }); } catch (e) { detector = null; }
+  }
+
+  async function startScanner() {
+    if (state.scanning) return;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setStatus('scanStatus', 'Camera not available here. Type the chassis number below.', true);
+      return;
+    }
+    try {
+      state.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+      video.srcObject = state.stream;
+      await video.play();
+      state.scanning = true;
+      setStatus('scanStatus', 'Point the camera at the QR label.');
+      scanTick();
+    } catch (e) {
+      setStatus('scanStatus', 'Could not open the camera (' + e.message + '). Type the chassis number below.', true);
+    }
+  }
+
+  function stopScanner() {
+    state.scanning = false;
+    if (state.stream) { state.stream.getTracks().forEach(t => t.stop()); state.stream = null; }
+    video.srcObject = null;
+  }
+
+  async function scanTick() {
+    if (!state.scanning) return;
+    let text = null;
+    try {
+      if (detector) {
+        const codes = await detector.detect(video);
+        if (codes.length) text = codes[0].rawValue;
+      } else if (window.jsQR && video.videoWidth) {
+        scanCanvas.width = video.videoWidth;
+        scanCanvas.height = video.videoHeight;
+        sctx.drawImage(video, 0, 0, scanCanvas.width, scanCanvas.height);
+        const img = sctx.getImageData(0, 0, scanCanvas.width, scanCanvas.height);
+        const code = jsQR(img.data, img.width, img.height);
+        if (code) text = code.data;
+      }
+    } catch (e) { /* keep scanning */ }
+
+    if (text) {
+      const ch = chassisFromPayload(text);
+      if (ch) { stopScanner(); openChassis(ch); return; }
+      setStatus('scanStatus', 'That QR is not a chassis or ASN label. Keep scanning.', true);
+    }
+    setTimeout(scanTick, 250);
+  }
+
+  // ---------- switching between scan and capture ----------
+  function openChassis(ch) {
+    state.chassis = ch;
+    $('chassisLabel').textContent = ch;
+    $('remarks').value = '';
+    setStatus('captureStatus', '');
+    $('scanView').hidden = true;
+    $('captureView').hidden = false;
+  }
+
+  function showScan() {
+    state.chassis = null;
+    $('captureView').hidden = true;
+    $('scanView').hidden = false;
+    $('manualCode').value = '';
+    startScanner();
+  }
+
+  $('nextBtn').addEventListener('click', showScan);
+  $('manualBtn').addEventListener('click', () => {
+    const ch = chassisFromPayload($('manualCode').value);
+    if (!ch) { setStatus('scanStatus', 'Type a chassis number.', true); return; }
+    stopScanner();
+    openChassis(ch);
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) stopScanner();
+    else if (!$('scanView').hidden) startScanner();
+  });
+
+  // ---------- photos ----------
+  function compressImage(file) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, MAX_IMAGE_PX / Math.max(img.naturalWidth, img.naturalHeight));
+        const w = Math.round(img.naturalWidth * scale);
+        const h = Math.round(img.naturalHeight * scale);
+        const canvas = document.createElement('canvas');
+        canvas.width = w; canvas.height = h;
+        canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+        canvas.toBlob(blob => {
+          URL.revokeObjectURL(url);
+          if (blob) resolve(blob); else reject(new Error('Could not encode image'));
+        }, 'image/jpeg', JPEG_QUALITY);
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Could not decode image')); };
+      img.src = url;
+    });
+  }
+
+  async function addPhotos(files) {
+    if (!state.chassis) return;
+    const section = $('sectionSel').value;
+    const remarks = $('remarks').value.trim();
+    let added = 0, backupFailed = false;
+    for (const f of files) {
+      if (!f.type.startsWith('image/')) continue;
+      try {
+        const blob = await compressImage(f);
+        state.seq++;
+        const rec = { id: state.seq, chassis: state.chassis, section, remarks, blob, status: 'pending', error: '' };
+        try { await dbPut(rec); } catch (e) { backupFailed = true; }
+        state.items.push(rec);
+        added++;
+      } catch (e) {
+        setStatus('captureStatus', 'Could not read ' + f.name, true);
+      }
+    }
+    renderQueue();
+    if (added) setStatus('captureStatus', added + ' photo(s) added for ' + state.chassis + ' (' + section + ').' +
+      (backupFailed ? ' Some could not be saved on this device; upload soon.' : ''), backupFailed);
+  }
+
+  function takeFiles(input) {
+    const files = Array.from(input.files || []);
+    input.value = '';
+    addPhotos(files);
+  }
+  $('pickIn').addEventListener('change', () => takeFiles($('pickIn')));
+  $('camIn').addEventListener('change', () => takeFiles($('camIn')));
+
+  // ---------- queue list ----------
+  function renderQueue() {
+    const list = $('queueList');
+    list.textContent = '';
+    if (!state.items.length) {
+      const m = el('div', 'muted'); m.textContent = 'Nothing waiting to upload.';
+      list.append(m);
+    }
+    state.items.forEach(it => {
+      const row = el('div', 'qrow ' + it.status);
+      const img = el('img'); img.src = photoUrl(it); img.alt = '';
+      const txt = el('div', 'qtxt');
+      const t1 = el('div', 'qt1'); t1.textContent = it.chassis + ' · ' + it.section;
+      const t2 = el('div', 'qt2'); t2.textContent = it.remarks ? 'Remarks: ' + it.remarks : 'No remarks';
+      const t3 = el('div', 'qt3');
+      t3.textContent = { pending: 'Waiting to upload', sending: 'Uploading…', error: 'Failed: ' + it.error }[it.status];
+      txt.append(t1, t2, t3);
+      const x = el('button', 'qx'); x.type = 'button'; x.textContent = '×';
+      x.disabled = state.busy || it.status === 'sending';
+      x.addEventListener('click', async () => {
+        state.items = state.items.filter(q => q !== it);
+        forgetUrl(it);
+        try { await dbDel(it.id); } catch (e) { /* ignore */ }
+        renderQueue();
+      });
+      row.append(img, txt, x);
+      list.append(row);
+    });
+    $('queueBadge').textContent = state.items.length;
+    $('uploadBtn').disabled = state.busy || !state.items.length;
+  }
+
+  // ---------- Google sign-in and Drive ----------
+  let tokenClient = null, pending = null, accessToken = null, tokenExpiry = 0;
+
+  function ensureTokenClient() {
+    if (tokenClient) return tokenClient;
+    tokenClient = google.accounts.oauth2.initTokenClient({
+      client_id: CLIENT_ID,
+      scope: SCOPE,
+      callback: resp => {
+        const p = pending; pending = null;
+        if (!p) return;
+        if (resp.error) { p.reject(new Error('Google sign-in failed: ' + resp.error)); return; }
+        accessToken = resp.access_token;
+        tokenExpiry = Date.now() + (Number(resp.expires_in) || 3600) * 1000;
+        p.resolve(accessToken);
+      },
+      error_callback: err => {
+        const p = pending; pending = null;
+        if (p) p.reject(new Error('Google sign-in was closed or blocked (' + (err.type || 'unknown') + ').'));
+      }
+    });
+    return tokenClient;
+  }
+
+  // Call straight from a tap on Upload, or the browser blocks the sign-in popup.
+  function getToken() {
+    if (accessToken && Date.now() < tokenExpiry - 60000) return Promise.resolve(accessToken);
+    if (typeof google === 'undefined' || !google.accounts) {
+      return Promise.reject(new Error('Google sign-in did not load. Check the internet connection and try again.'));
+    }
+    return new Promise((resolve, reject) => {
+      pending = { resolve, reject };
+      ensureTokenClient().requestAccessToken({ prompt: '' });
+    });
+  }
+
+  async function driveFetch(url, opts) {
+    const token = await getToken();
+    const headers = Object.assign({ Authorization: 'Bearer ' + token }, opts.headers || {});
+    const res = await fetch(url, Object.assign({}, opts, { headers }));
+    if (res.status === 401) { accessToken = null; throw new Error('Google session expired. Press upload again.'); }
+    if (!res.ok) throw new Error('Drive error ' + res.status + ': ' + (await res.text()).slice(0, 200));
+    return res.json();
+  }
+
+  const folderCache = new Map();
+  async function findOrCreateFolder(name, parentId) {
+    const key = (parentId || 'root') + '/' + name;
+    if (folderCache.has(key)) return folderCache.get(key);
+    const safe = name.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    let q = "name='" + safe + "' and mimeType='application/vnd.google-apps.folder' and trashed=false";
+    if (parentId) q += " and '" + parentId + "' in parents";
+    const found = await driveFetch('https://www.googleapis.com/drive/v3/files?fields=files(id)&spaces=drive&q=' + encodeURIComponent(q), { method: 'GET' });
+    let id = found.files && found.files[0] && found.files[0].id;
+    if (!id) {
+      const meta = { name, mimeType: 'application/vnd.google-apps.folder' };
+      if (parentId) meta.parents = [parentId];
+      const created = await driveFetch('https://www.googleapis.com/drive/v3/files?fields=id', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(meta)
+      });
+      id = created.id;
+    }
+    folderCache.set(key, id);
+    return id;
+  }
+
+  async function ensureShared(folderId) {
+    const flag = 'sharedWith:' + EDITOR_EMAIL + ':' + folderId;
+    if (localStorage.getItem(flag)) return;
+    await driveFetch('https://www.googleapis.com/drive/v3/files/' + folderId +
+      '/permissions?sendNotificationEmail=false&fields=id', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type: 'user', role: 'writer', emailAddress: EDITOR_EMAIL })
+    });
+    localStorage.setItem(flag, '1');
+  }
+
+  // Remarks go into the Drive file's description field.
+  async function uploadFile(name, parentId, blob, description) {
+    const token = await getToken();
+    const boundary = 'capture' + Date.now().toString(16) + Math.random().toString(16).slice(2);
+    const meta = { name, parents: [parentId] };
+    if (description) meta.description = description;
+    const body = new Blob([
+      '--' + boundary + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n',
+      JSON.stringify(meta),
+      '\r\n--' + boundary + '\r\nContent-Type: image/jpeg\r\n\r\n',
+      blob,
+      '\r\n--' + boundary + '--'
+    ]);
+    const res = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'multipart/related; boundary=' + boundary },
+      body
+    });
+    if (res.status === 401) { accessToken = null; throw new Error('Google session expired. Press upload again.'); }
+    if (!res.ok) throw new Error('Upload failed ' + res.status + ': ' + (await res.text()).slice(0, 200));
+    return res.json();
+  }
+
+  function stamp() {
+    const d = new Date();
+    const p = n => String(n).padStart(2, '0');
+    return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds());
+  }
+
+  // ---------- upload ----------
+  $('uploadBtn').addEventListener('click', async () => {
+    if (CLIENT_ID.startsWith('PASTE_')) { alert('Google sign-in is not set up for this app yet.'); return; }
+    if (!state.items.length) return;
+
+    state.busy = true;
+    renderQueue();
+    let rootId;
+    try {
+      setStatus('uploadStatus', 'Signing in to Google…');
+      await getToken();
+      rootId = await findOrCreateFolder(ROOT_NAME, null);
+      await ensureShared(rootId);
+    } catch (e) {
+      setStatus('uploadStatus', e.message, true);
+      state.busy = false;
+      renderQueue();
+      return;
+    }
+
+    const runStamp = stamp();
+    const batch = state.items.slice();
+    let ok = 0, failed = 0;
+    for (let i = 0; i < batch.length; i++) {
+      const it = batch[i];
+      it.status = 'sending';
+      renderQueue();
+      setStatus('uploadStatus', 'Uploading ' + (i + 1) + ' of ' + batch.length + '…');
+      try {
+        const chId = await findOrCreateFolder(it.chassis, rootId);
+        const secId = await findOrCreateFolder(it.section, chId);
+        await uploadFile(it.chassis + '_' + it.section + '_' + runStamp + '_' + it.id + '.jpg', secId, it.blob, it.remarks);
+        try { await dbDel(it.id); } catch (e) { /* ignore */ }
+        forgetUrl(it);
+        state.items = state.items.filter(q => q !== it);
+        ok++;
+      } catch (e) {
+        it.status = 'error';
+        it.error = String(e.message || e);
+        failed++;
+        try { await dbPut(it); } catch (err) { /* ignore */ }
+      }
+      renderQueue();
+    }
+    state.busy = false;
+    renderQueue();
+    setStatus('uploadStatus', 'Done: ' + ok + ' uploaded, ' + failed + ' failed.' + (failed ? ' Press upload again to retry the rest.' : ''), failed > 0);
+  });
+
+  window.addEventListener('beforeunload', e => {
+    if (state.busy) { e.preventDefault(); e.returnValue = ''; }
+  });
+
+  // ---------- start ----------
+  async function restoreQueue() {
+    try {
+      const recs = (await dbAll()).sort((a, b) => a.id - b.id);
+      recs.forEach(r => {
+        state.seq = Math.max(state.seq, r.id);
+        if (r.status === 'sending') r.status = 'pending';
+      });
+      state.items = recs;
+    } catch (e) {
+      setStatus('uploadStatus', 'Local storage is unavailable, so queued photos will not survive a reload.', true);
+    }
+    renderQueue();
+  }
+
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  restoreQueue();
+  startScanner();
+
+  // exposed for testing only
+  window.CaptureApp = { chassisFromPayload };
+})();
+</script>
+</body>
+</html>
