@@ -38,6 +38,7 @@
   .sr { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; pointer-events: none; }
   .status { font-size: 14px; color: #555; margin-top: 10px; min-height: 18px; }
   .status.err { color: #c62828; }
+  #plStatus { white-space: pre-line; }
   .muted { color: #777; font-size: 14px; }
   .qrow { display: flex; gap: 10px; align-items: center; border: 1px solid #ddd; border-radius: 8px; padding: 8px; margin-bottom: 8px; }
   .qrow img { width: 56px; height: 56px; object-fit: cover; border-radius: 6px; flex: 0 0 auto; }
@@ -119,14 +120,14 @@
   <div id="qrTab">
     <section id="stepView">
       <section class="qstep">
-        <h2>Step 1 · Upload ASN</h2>
+        <h2>Step 1 · Upload ASN → box QR codes</h2>
         <input type="file" id="asnFile" accept=".csv,text/csv">
         <div class="status" id="asnStatus"></div>
         <button id="asnBtn" disabled>Generate box QR codes</button>
       </section>
 
       <section class="qstep">
-        <h2>Step 2 · Upload packing list</h2>
+        <h2>Step 2 · Upload packing list → chassis QR codes</h2>
         <input type="file" id="plFile" accept=".csv,text/csv">
         <div class="prow">
           <label>PI <input type="text" id="piInput" class="txt" placeholder="Enter PI" style="width:120px"></label>
@@ -710,6 +711,25 @@
     });
   }
 
+  // Rounds a value up to the next whole number. Blank or invalid values use the fallback.
+  function wholeUp(v, fallback) {
+    const x = Math.ceil(parseFloat(v));
+    return x > 0 ? x : fallback;
+  }
+
+  // Splits a whole quantity across n labels as evenly as possible, each label at least 1.
+  // e.g. 6 over 3 gives [2, 2, 2]; 5 over 3 gives [2, 2, 1].
+  function splitQty(total, n) {
+    const parts = [];
+    let left = total;
+    for (let k = n; k >= 1 && left > 0; k--) {
+      const q = Math.ceil(left / k);
+      parts.push(q);
+      left -= q;
+    }
+    return parts;
+  }
+
   function buildPackingCards(rows, selected, pi, country) {
     const cards = [];
     let noChassis = 0;
@@ -720,17 +740,20 @@
       const box = r.Box_number || '';
       const model = r.Model_number || '';
       const ch = r.Chassis_number;
-      const n = parseInt(r.Qr_quantity, 10) || parseInt(r.Quantity, 10) || 1;
-      for (let k = 1; k <= n; k++) {
+      // Qr_quantity = how many QR codes to print; Quantity = total pieces, shared across those codes
+      const n = wholeUp(r.Qr_quantity, 1);
+      const total = wholeUp(r.Quantity, 1);
+      const shares = splitQty(total, n);
+      shares.forEach((qty, k) => {
         cards.push({
           fields: [
             ['PI', pi], ['Country', country], ['Model', model], ['Ch.No', ch],
-            ['Part', part], ['Qty', '1'], ['Id No', box]
+            ['Part', part], ['Qty', String(qty)], ['Id No', box]
           ],
           payload: ['PI:' + pi, 'CTRY:' + country, 'MODEL:' + model, 'CH:' + ch,
-                    'PART:' + part, 'ID:' + box, 'UNIT:' + k + '/' + n].join('|')
+                    'PART:' + part, 'ID:' + box, 'UNIT:' + (k + 1) + '/' + shares.length].join('|')
         });
-      }
+      });
     });
     return { cards, noChassis };
   }
@@ -908,6 +931,35 @@
     showOutput('Box QR codes (ASN)', [], makeUnique(buildAsnCards(state.asn)));
   });
 
+  // ---------- packing list checks (run right after upload) ----------
+  // Returns a reason if the value is not a usable quantity, otherwise ''.
+  function numberProblem(v) {
+    const s = String(v == null ? '' : v).trim();
+    if (s === '') return 'is blank';
+    const x = Number(s);
+    if (isNaN(x)) return 'is not a number (found "' + s + '")';
+    if (x <= 0) return 'must be more than 0 (found ' + s + ')';
+    return '';
+  }
+
+  // Lists every problem with the Quantity and Qr_quantity columns of chassis rows.
+  function checkPackingRows(rows) {
+    const problems = [];
+    rows.forEach(r => {
+      if (!r.Chassis_number) return;
+      const where = 'Chassis ' + r.Chassis_number + ', part "' + (r.Part_name || 'no part name') + '"';
+      const q = numberProblem(r.Quantity);
+      const n = numberProblem(r.Qr_quantity);
+      if (q) problems.push(where + ': Quantity ' + q + '.');
+      if (n) problems.push(where + ': Qr_quantity ' + n + '.');
+      if (!q && !n && wholeUp(r.Quantity, 1) < wholeUp(r.Qr_quantity, 1)) {
+        problems.push(where + ': Quantity ' + r.Quantity + ' is less than Qr_quantity ' + r.Qr_quantity +
+          ', so each QR code would need at least 1 piece.');
+      }
+    });
+    return problems;
+  }
+
   // ---------- Step 2: packing list ----------
   $('plFile').addEventListener('change', async () => {
     const f = $('plFile').files[0];
@@ -920,6 +972,17 @@
       state.chassis = [];
       setStatus('plStatus', 'Missing columns: ' + missing.join(', '), true);
       setAllChassis([]);
+      return;
+    }
+    const problems = checkPackingRows(table.rows);
+    if (problems.length) {
+      state.pl = null;
+      state.chassis = [];
+      setAllChassis([]);
+      const shown = problems.slice(0, 15);
+      const more = problems.length > shown.length ? '\n...and ' + (problems.length - shown.length) + ' more.' : '';
+      setStatus('plStatus', 'Packing list has ' + problems.length + ' problem(s). Fix the file in Excel or Sheets, then upload it again:\n' +
+        shown.join('\n') + more, true);
       return;
     }
     state.pl = table;
